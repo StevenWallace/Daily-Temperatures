@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Temperatures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: calm, precise instrument — a weather service's annual record, not a toy.
+IDEA: a station logbook chart: one year of daily readings, cities as inked traces.
+PICTURE: the full-width line chart itself, directly under a modest title.
+COLOUR and TYPE: oxford-blue band, white plot, validated 8-hue categorical inks; Red Hat Display + Text.
+LAYOUT: band title + controls; chart first; city list beside it on wide screens, below on phones.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f6fa,#0b0f1a);--panel:light-dark(#ffffff,#151a26);--ink:light-dark(#191919,#efefef);
+--ink2:light-dark(#5d6470,#9ca3ad);--line:light-dark(#e3e7ee,#262d3b);--band:light-dark(#0b1f4b,#070f26);
+--accent:light-dark(#e0115f,#f0508b);--grid:light-dark(#eef1f5,#20263300);
+--s0:light-dark(#257de0,#338ced);--s1:light-dark(#f47230,#e76624);--s2:light-dark(#00b894,#00a888);--s3:light-dark(#f2a600,#d28e05);
+--s4:light-dark(#ee7fac,#e24d8b);--s5:light-dark(#008a17,#0aac23);--s6:light-dark(#6a4ce2,#9887ef);--s7:light-dark(#ec4647,#eb6263)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+header.band{background:var(--band);color:#fff;padding-bottom:20px}
+h1{font:700 clamp(30px,4.4vw,46px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{margin:0;color:#c9d3ea}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+.seg{display:inline-flex;border-radius:10px;background:rgba(255,255,255,.1);padding:3px;gap:3px}
+button{font:inherit;font-weight:500;cursor:pointer;border-radius:8px;border:0;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tog{background:transparent;color:#dfe6f5;display:inline-flex;align-items:center;gap:8px}
+.tog[aria-pressed=true]{background:#fff;color:#0b1f4b}
+.tog svg{width:26px;height:10px}
+.ghost{background:rgba(255,255,255,.12);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding-top:20px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--ink2);margin-bottom:6px;min-height:22px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:14px;height:4px;border-radius:2px;display:inline-block}
+.fig{position:relative;min-height:clamp(300px,52vh,520px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink2);padding:20px}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.15);display:none;z-index:2;min-width:150px}
+.tip b{display:block;margin-bottom:4px}
+.tip table{border-collapse:collapse}.tip td{padding:1px 4px;white-space:nowrap}.tip td.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--ink2);margin:10px 0 0}
+h2{font:700 20px/1.2 "Red Hat Display",system-ui,sans-serif;margin:0 0 10px}
+.cities{list-style:none;margin:0 0 12px;padding:0}
+.cities li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.cities label{flex:1;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}
+.cities input{width:22px;height:22px;accent-color:var(--c)}
+.cities .sw{width:12px;height:12px;border-radius:3px;background:var(--c);flex:none}
+.cities small{display:block;color:var(--ink2);font-size:13px;line-height:1.2}
+.rm{background:transparent;color:var(--ink2);min-height:44px;width:44px;padding:0;font-size:20px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.plain{background:light-dark(#e9edf4,#232a38);color:var(--ink)}
+.add{position:relative;margin-top:14px}
+.add input{width:100%;font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.results{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.results:empty{display:none}
+.results button{width:100%;text-align:left;background:transparent;color:var(--ink);border-radius:0;border-bottom:1px solid var(--line);padding:8px 12px;line-height:1.3}
+.results button:hover{background:var(--bg)}
+.results small{color:var(--ink2)}
+.status{font-size:13px;color:var(--ink2);min-height:20px;margin:8px 0 0}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
+table.data{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+table.data th,table.data td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.data th:first-child,table.data td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}
+table.data thead th{position:sticky;top:0;background:var(--panel)}
+footer{font-size:13px;color:var(--ink2)}
+footer a{color:inherit}
+@media(prefers-reduced-motion:no-preference){.fig path.s{animation:draw .6s ease-out}@keyframes draw{from{opacity:0}to{opacity:1}}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>Daily temperatures</h1>
+  <p class="sub" id="range">One year of daily readings, ending yesterday</p>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Temperature types">
+      <button class="tog" id="t-max" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>High</button>
+      <button class="tog" id="t-mean" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="7 4"/></svg>Average</button>
+      <button class="tog" id="t-min" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="2" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="0.1 4.5" stroke-linecap="round"/></svg>Low</button>
+    </div>
+    <div class="seg" role="group" aria-label="Units">
+      <button class="tog" id="u-F" aria-pressed="true">°F</button>
+      <button class="tog" id="u-C" aria-pressed="false">°C</button>
+    </div>
+    <button class="ghost" id="refresh">Refresh data</button>
+  </div>
+</header>
+
+<main class="band">
+  <section class="card" aria-label="Chart">
+    <div class="legend" id="legend"></div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Line chart of daily temperatures"></svg><div class="tip" id="tip"></div><div class="msg" id="msg"></div></div>
+    <p class="note">Hover or drag across the chart to read each day. Recent days come from Open-Meteo's forecast model until reanalysis data catches up, about five days later.</p>
+    <details id="tblwrap"><summary>Show data table</summary><div class="scroll" id="tbl"></div></details>
+  </section>
+
+  <aside class="card" aria-label="Cities">
+    <h2>Cities</h2>
+    <ul class="cities" id="cities"></ul>
+    <div class="btnrow">
+      <button class="plain" id="clear">Clear selections</button>
+    </div>
+    <div class="add">
+      <input id="q" type="search" placeholder="Add a city…" autocomplete="off" aria-label="Search for a city to add">
+      <ul class="results" id="results"></ul>
+    </div>
+    <p class="status" id="status"></p>
+  </aside>
+</main>
+
+<footer class="band">Weather data: <a href="https://open-meteo.com/">Open-Meteo.com</a> (ERA5 reanalysis and forecast models), CC BY 4.0.</footer>
+
+<script>
+{
+const MAXC = 8;
+const TYPES = [
+  {k:'max', name:'High', dash:''},
+  {k:'mean', name:'Average', dash:'7 4'},
+  {k:'min', name:'Low', dash:'0.1 4.5'}
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+
+// ---- dates: 365 days ending yesterday (viewer's local date)
+const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const end = new Date(); end.setHours(12,0,0,0); end.setDate(end.getDate()-1);
+const start = new Date(end); start.setDate(start.getDate()-364);
+const DATES = []; for (let d = new Date(start); d <= end; d.setDate(d.getDate()+1)) DATES.push(ymd(d));
+const START = DATES[0], END = DATES[DATES.length-1];
+const fmtLong = s => new Date(s+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+const fmtDay = s => new Date(s+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+$('range').textContent = fmtLong(START) + ' – ' + fmtLong(END) + ' · daily high, average and low';
+
+// ---- state
+const DEFAULTS = [
+  {name:'Portland', region:'Oregon, United States', lat:45.5152, lon:-122.6784, on:true},
+  {name:'Seattle', region:'Washington, United States', lat:47.6062, lon:-122.3321, on:false},
+  {name:'Phoenix', region:'Arizona, United States', lat:33.4484, lon:-112.074, on:false},
+  {name:'Chicago', region:'Illinois, United States', lat:41.8781, lon:-87.6298, on:false}
+];
+let state = store.get('tc-state');
+if (!state || !Array.isArray(state.cities)) {
+  state = {cities: DEFAULTS.map((c,i)=>({...c, id:c.lat.toFixed(3)+','+c.lon.toFixed(3), slot:i})),
+           types:{max:true, mean:true, min:true}, unit:'F'};
+}
+const save = () => store.set('tc-state', state);
+const data = {};   // id -> {max:[],mean:[],min:[]} in °C aligned to DATES
+const loading = new Set();
+
+const conv = v => v == null ? null : (state.unit === 'F' ? v*9/5+32 : v);
+const fmtT = v => v == null ? '–' : Math.round(conv(v)) + '°';
+
+// ---- fetch
+const DAILY = 'temperature_2m_max,temperature_2m_min,temperature_2m_mean';
+async function getJSON(url){ const r = await fetch(url); if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
+async function load(c, force){
+  const key = 'tc-data-'+c.id;
+  const cached = store.get(key);
+  if (!force && cached && cached.end === END && cached.start === START) { data[c.id] = cached; return; }
+  loading.add(c.id); status();
+  try {
+    const q = `latitude=${c.lat}&longitude=${c.lon}&daily=${DAILY}&timezone=auto`;
+    const [arc, rec] = await Promise.all([
+      getJSON(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${START}&end_date=${END}`),
+      getJSON(`https://api.open-meteo.com/v1/forecast?${q}&past_days=14&forecast_days=1`).catch(()=>null)
+    ]);
+    const out = {start:START, end:END, max:[], mean:[], min:[]};
+    const idx = {}; DATES.forEach((d,i)=>{ idx[d]=i; out.max[i]=out.mean[i]=out.min[i]=null; });
+    const fill = (src, onlyMissing) => {
+      if (!src || !src.daily) return;
+      src.daily.time.forEach((d,j)=>{
+        const i = idx[d]; if (i == null) return;
+        for (const t of ['max','mean','min']) {
+          const v = src.daily['temperature_2m_'+t][j];
+          if (v != null && (!onlyMissing || out[t][i] == null)) out[t][i] = v;
+        }
+      });
+    };
+    fill(arc, false); fill(rec, true);
+    data[c.id] = out; store.set(key, out);
+  } catch(e) {
+    $('status').textContent = `Couldn't load ${c.name}: ${e.message}. Check your connection and tap Refresh.`;
+  } finally { loading.delete(c.id); status(); }
+}
+function status(){
+  if (loading.size) $('status').textContent = 'Loading ' + [...loading].map(id => state.cities.find(c=>c.id===id)?.name).filter(Boolean).join(', ') + '…';
+  else if ($('status').textContent.startsWith('Loading')) $('status').textContent = '';
+}
+async function loadSelected(force){
+  await Promise.all(state.cities.filter(c=>c.on).map(c=>load(c, force)));
+  render();
+}
+
+// ---- city list
+function renderCities(){
+  $('cities').innerHTML = state.cities.map(c => `
+    <li style="--c:var(--s${c.slot})">
+      <label><input type="checkbox" data-id="${esc(c.id)}" ${c.on?'checked':''}>
+        <span class="sw"></span><span>${esc(c.name)}<small>${esc(c.region||'')}</small></span></label>
+      <button class="rm" data-rm="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">×</button>
+    </li>`).join('');
+  $('q').disabled = state.cities.length >= MAXC;
+  $('q').placeholder = state.cities.length >= MAXC ? `List is full (${MAXC} cities) — remove one to add` : 'Add a city…';
+}
+$('cities').addEventListener('change', e => {
+  const id = e.target.dataset.id; if (!id) return;
+  const c = state.cities.find(x=>x.id===id); c.on = e.target.checked; save();
+  render(); if (c.on) load(c).then(render);
+});
+$('cities').addEventListener('click', e => {
+  const id = e.target.dataset.rm; if (!id) return;
+  state.cities = state.cities.filter(c=>c.id!==id); save(); renderCities(); render();
+});
+$('clear').addEventListener('click', () => { state.cities.forEach(c=>c.on=false); save(); renderCities(); render(); });
+
+// ---- add city (Open-Meteo geocoding)
+let qTimer, lastResults = [];
+$('q').addEventListener('input', () => {
+  clearTimeout(qTimer);
+  const v = $('q').value.trim();
+  if (v.length < 2) { $('results').innerHTML=''; return; }
+  qTimer = setTimeout(async () => {
+    try {
+      const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=6&language=en&format=json`);
+      lastResults = j.results || [];
+      $('results').innerHTML = lastResults.length ? lastResults.map((r,i)=>`<li><button data-r="${i}">${esc(r.name)}<br><small>${esc([r.admin1,r.country].filter(Boolean).join(', '))}</small></button></li>`).join('')
+        : '<li><button disabled>No matches</button></li>';
+    } catch(e) { $('results').innerHTML = '<li><button disabled>Search unavailable — check your connection</button></li>'; }
+  }, 300);
+});
+$('results').addEventListener('click', e => {
+  const b = e.target.closest('button[data-r]'); if (!b) return;
+  const r = lastResults[+b.dataset.r];
+  const id = r.latitude.toFixed(3)+','+r.longitude.toFixed(3);
+  if (!state.cities.some(c=>c.id===id) && state.cities.length < MAXC) {
+    const used = new Set(state.cities.map(c=>c.slot));
+    let slot = 0; while (used.has(slot)) slot++;
+    const c = {id, name:r.name, region:[r.admin1,r.country].filter(Boolean).join(', '), lat:r.latitude, lon:r.longitude, slot, on:true};
+    state.cities.push(c); save(); load(c).then(render);
+  }
+  $('q').value=''; $('results').innerHTML=''; renderCities(); render();
+});
+
+// ---- toggles
+for (const t of TYPES) $('t-'+t.k).addEventListener('click', () => { state.types[t.k] = !state.types[t.k]; save(); syncButtons(); render(); });
+for (const u of ['F','C']) $('u-'+u).addEventListener('click', () => { state.unit = u; save(); syncButtons(); render(); });
+$('refresh').addEventListener('click', () => { $('status').textContent=''; loadSelected(true); });
+function syncButtons(){
+  for (const t of TYPES) $('t-'+t.k).setAttribute('aria-pressed', !!state.types[t.k]);
+  for (const u of ['F','C']) $('u-'+u).setAttribute('aria-pressed', state.unit===u);
+}
+
+// ---- chart
+const svg = $('chart'), fig = $('fig'), tip = $('tip');
+let geo = null;
+function series(){
+  const out = [];
+  for (const c of state.cities) if (c.on && data[c.id]) for (const t of TYPES) if (state.types[t.k]) out.push({c, t, v:data[c.id][t.k]});
+  return out;
+}
+function render(){
+  const sel = state.cities.filter(c=>c.on);
+  const anyType = TYPES.some(t=>state.types[t.k]);
+  $('legend').innerHTML = sel.map(c=>`<span><i style="background:var(--s${c.slot})"></i>${esc(c.name)}</span>`).join('')
+    + (sel.length && anyType ? TYPES.filter(t=>state.types[t.k]).map(t=>`<span><svg width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" style="stroke:var(--ink2)" stroke-width="2" stroke-linecap="round" stroke-dasharray="${t.dash}"/></svg>${t.name}</span>`).join('') : '');
+  let m = '';
+  if (!sel.length) m = 'Select one or more cities to chart.';
+  else if (!anyType) m = 'Turn on High, Average or Low above.';
+  else if (!series().length) m = loading.size ? 'Loading data…' : 'No data yet for the selected cities.';
+  $('msg').textContent = m; $('msg').style.display = m ? 'grid' : 'none';
+  draw();
+  if ($('tblwrap').open) table();
+}
+function draw(){
+  const W = svg.clientWidth, H = svg.clientHeight;
+  const S = series(); tip.style.display='none';
+  if (!S.length || !W) { svg.innerHTML=''; geo=null; return; }
+  const narrow = W < 520;
+  const sel = [...new Set(S.map(s=>s.c))];
+  const endLabels = !narrow && sel.length <= 6;
+  const L = narrow ? 34 : 44, R = endLabels ? 96 : 12, T = 10, B = 26;
+  let lo = Infinity, hi = -Infinity;
+  for (const s of S) for (const v of s.v) if (v != null) { const x = conv(v); if (x<lo) lo=x; if (x>hi) hi=x; }
+  const step = (hi-lo) > 60 ? 20 : 10;
+  lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step; if (hi===lo) hi = lo+step;
+  const n = DATES.length;
+  const x = i => L + i*(W-L-R)/(n-1);
+  const y = v => T + (hi - v)*(H-T-B)/(hi-lo);
+  let g = '';
+  for (let v = lo; v <= hi; v += step)
+    g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--ink2)">${v}°</text>`;
+  if (lo < (state.unit==='F'?32:0) && hi > (state.unit==='F'?32:0)) {
+    const fz = state.unit==='F'?32:0;
+    g += `<line x1="${L}" x2="${W-R}" y1="${y(fz)}" y2="${y(fz)}" style="stroke:var(--ink2)" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>`;
+  }
+  DATES.forEach((d,i) => {
+    if (d.slice(8) !== '01') return;
+    const mo = new Date(d+'T12:00');
+    const jan = mo.getMonth()===0;
+    if (narrow && mo.getMonth()%3 !== 0) return;
+    const lab = jan ? String(mo.getFullYear()) : mo.toLocaleDateString(undefined,{month:'short'});
+    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${H-B}" y2="${H-B+5}" style="stroke:var(--ink2)"/><text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" style="fill:var(--ink2)${jan?';font-weight:600':''}">${lab}</text>`;
+  });
+  for (const s of S) {
+    let p = '', pen = false;
+    s.v.forEach((v,i) => { if (v == null) { pen=false; return; } p += (pen?'L':'M') + x(i).toFixed(1) + ' ' + y(conv(v)).toFixed(1); pen = true; });
+    g += `<path class="s" d="${p}" fill="none" style="stroke:var(--s${s.c.slot})" stroke-width="${s.t.k==='mean'?1.75:2}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${s.t.dash}"/>`;
+  }
+  if (endLabels) {
+    const order = ['max','mean','min'].filter(k=>state.types[k]);
+    const labs = sel.map(c => {
+      const arr = data[c.id][order[0]]; let i = n-1; while (i>0 && arr[i]==null) i--;
+      return {c, y:y(conv(arr[i]))};
+    }).sort((a,b)=>a.y-b.y);
+    for (let k=1;k<labs.length;k++) if (labs[k].y - labs[k-1].y < 15) labs[k].y = labs[k-1].y + 15;
+    const over = labs.length ? labs[labs.length-1].y - (H-B) : 0;
+    if (over > 0) labs.forEach(l => l.y -= over);
+    for (const l of labs) g += `<text x="${W-R+8}" y="${l.y+4}" font-size="13" font-weight="600" style="fill:var(--ink)"><tspan style="fill:var(--s${l.c.slot})">●</tspan> ${esc(l.c.name)}</text>`;
+  }
+  g += `<line id="xh" y1="${T}" y2="${H-B}" style="stroke:var(--ink2)" stroke-width="1" visibility="hidden"/><g id="dots"></g><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" id="hit"/>`;
+  svg.innerHTML = g;
+  geo = {x, y, L, R, W, n, S};
+}
+function hover(ev){
+  if (!geo) return;
+  const r = svg.getBoundingClientRect();
+  const px = ev.clientX - r.left;
+  const i = Math.max(0, Math.min(geo.n-1, Math.round((px - geo.L)/(geo.W-geo.L-geo.R)*(geo.n-1))));
+  const xh = $('xh'); if (!xh) return;
+  const X = geo.x(i);
+  xh.setAttribute('x1',X); xh.setAttribute('x2',X); xh.setAttribute('visibility','visible');
+  let dots = '';
+  for (const s of geo.S) if (s.v[i]!=null) dots += `<circle cx="${X}" cy="${geo.y(conv(s.v[i]))}" r="4" style="fill:var(--s${s.c.slot});stroke:var(--panel)" stroke-width="2"/>`;
+  $('dots').innerHTML = dots;
+  const sel = [...new Set(geo.S.map(s=>s.c))];
+  const on = TYPES.filter(t=>state.types[t.k]);
+  tip.innerHTML = `<b>${esc(fmtDay(DATES[i]))}</b><table><tr><td></td>${on.map(t=>`<td class="n" style="color:var(--ink2)">${t.name}</td>`).join('')}</tr>`
+    + sel.map(c=>`<tr><td><span style="color:var(--s${c.slot})">●</span> ${esc(c.name)}</td>${on.map(t=>`<td class="n">${fmtT(data[c.id][t.k][i])}</td>`).join('')}</tr>`).join('') + '</table>';
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth, fw = fig.clientWidth;
+  let left = X + 14; if (left + tw > fw) left = X - tw - 14; if (left < 0) left = 0;
+  tip.style.left = left+'px'; tip.style.top = '8px';
+}
+function leave(){ tip.style.display='none'; const xh=$('xh'); if (xh) xh.setAttribute('visibility','hidden'); const d=$('dots'); if (d) d.innerHTML=''; }
+svg.addEventListener('pointermove', hover);
+svg.addEventListener('pointerdown', hover);
+svg.addEventListener('pointerleave', leave);
+const ro = new ResizeObserver(() => draw()); ro.observe(svg);
+
+// ---- table view
+function table(){
+  const sel = state.cities.filter(c=>c.on && data[c.id]);
+  const on = TYPES.filter(t=>state.types[t.k]);
+  if (!sel.length || !on.length) { $('tbl').innerHTML = '<p class="note">Nothing selected.</p>'; return; }
+  let h = '<table class="data"><thead><tr><th>Date</th>' + sel.map(c=>on.map(t=>`<th>${esc(c.name)} ${t.name.toLowerCase()}</th>`).join('')).join('') + '</tr></thead><tbody>';
+  for (let i = DATES.length-1; i >= 0; i--)
+    h += `<tr><td>${esc(fmtLong(DATES[i]))}</td>` + sel.map(c=>on.map(t=>`<td>${fmtT(data[c.id][t.k][i])}</td>`).join('')).join('') + '</tr>';
+  $('tbl').innerHTML = h + '</tbody></table>';
+}
+$('tblwrap').addEventListener('toggle', () => { if ($('tblwrap').open) table(); });
+
+// ---- start
+syncButtons(); renderCities(); render(); loadSelected(false);
+}
+</script>
+</body>
+</html>
