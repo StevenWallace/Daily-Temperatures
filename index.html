@@ -34,6 +34,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 .tog{background:transparent;color:#dfe6f5;display:inline-flex;align-items:center;gap:8px}
 .tog[aria-pressed=true]{background:#fff;color:#0b1f4b}
 .tog svg{width:26px;height:10px}
+[hidden]{display:none!important}
+.subseg{display:inline-flex;flex-wrap:wrap;gap:3px;border-radius:8px;background:rgba(255,255,255,.07)}
+.tog.sub[aria-pressed=true]{background:rgba(255,255,255,.26);color:#fff}
+.sub input,.sub select{font:inherit;font-size:16px;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);border-radius:6px;min-height:36px;padding:0 8px;color-scheme:dark;vertical-align:middle}
+#n{width:7ch;text-align:right}
+.rnote{color:#ffd27a;font-size:14px;margin-left:4px}
 .ghost{background:rgba(255,255,255,.12);color:#fff}
 main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding-top:20px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
@@ -80,17 +86,22 @@ footer a{color:inherit}
 <body>
 <header class="band">
   <h1>Daily Weather</h1>
-  <p class="sub" id="range">One year of daily readings, ending yesterday</p>
+  <p class="sub" id="range"><input id="n" type="number" inputmode="numeric" min="1" step="1" aria-label="Number of periods">
+    <select id="per" aria-label="Period size"><option value="day">days</option><option value="week">weeks</option><option value="month">months</option><option value="year">years</option></select>
+    ending <span id="endd"></span> · <span id="desc"></span><span class="rnote" id="rnote" role="status"></span></p>
   <div class="controls">
     <div class="seg" role="group" aria-label="Measurements">
-      <button class="tog" id="t-max" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>High</button>
-      <button class="tog" id="t-mean" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="7 4"/></svg>Average</button>
-      <button class="tog" id="t-min" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="2" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="0.1 4.5" stroke-linecap="round"/></svg>Low</button>
+      <button class="tog" id="v-temp" aria-pressed="true">Temperature</button>
+      <span class="subseg" id="types" role="group" aria-label="Temperature types">
+        <button class="tog sub" id="t-max" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>High</button>
+        <button class="tog sub" id="t-mean" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="7 4"/></svg>Average</button>
+        <button class="tog sub" id="t-min" aria-pressed="true"><svg viewBox="0 0 26 10"><line x1="2" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="0.1 4.5" stroke-linecap="round"/></svg>Low</button>
+      </span>
       <button class="tog" id="v-hum" aria-pressed="false">Humidity</button>
       <button class="tog" id="v-precip" aria-pressed="false">Precipitation</button>
       <button class="tog" id="v-wind" aria-pressed="false">Wind</button>
     </div>
-    <div class="seg" role="group" aria-label="Units">
+    <div class="seg" role="group" aria-label="Units" id="units">
       <button class="tog" id="u-F" aria-pressed="true">°F</button>
       <button class="tog" id="u-C" aria-pressed="false">°C</button>
     </div>
@@ -102,7 +113,7 @@ footer a{color:inherit}
   <section class="card" aria-label="Chart">
     <div class="legend" id="legend"></div>
     <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Line chart of daily temperatures"></svg><div class="tip" id="tip"></div><div class="msg" id="msg"></div></div>
-    <p class="note">Hover or drag across the chart to read each day. Recent days come from Open-Meteo's forecast model until reanalysis data catches up, about five days later.</p>
+    <p class="note">Hover or drag across the chart to read each period. Weekly, monthly and annual highs and lows are the single hottest and coldest readings in that period; precipitation is the period's total and wind its strongest gust. Recent days come from Open-Meteo's forecast model until reanalysis data catches up, about five days later.</p>
     <details id="tblwrap"><summary>Show data table</summary><div class="scroll" id="tbl"></div></details>
   </section>
 
@@ -130,38 +141,88 @@ const TYPES = [
   {k:'mean', name:'Average', dash:'7 4'},
   {k:'min', name:'Low', dash:'0.1 4.5'}
 ];
-// Non-temperature views: one line (or bar) per city. Raw data is metric (%, mm, km/h);
-// the °F/°C switch also picks imperial (in, mph) or metric (mm, km/h) here.
-const imp = () => state.unit === 'F';
-const VIEWS = {
-  hum:    {k:'hum', name:'Humidity', desc:'daily average relative humidity', dash:'',
-           unit:()=>'%', conv:v=>v, dec:()=>0},
-  precip: {k:'precip', name:'Precipitation', desc:'daily total precipitation', dash:'',
-           unit:()=>imp()?' in':' mm', conv:v=>imp()? v/25.4 : v, dec:()=>imp()?2:1},
-  wind:   {k:'wind', name:'Wind', desc:'daily peak wind gust (max sustained wind where gusts are unavailable)', dash:'',
-           unit:()=>imp()?' mph':' km/h', conv:v=>imp()? v/1.609344 : v, dec:()=>0}
-};
-const VK = Object.keys(VIEWS);
-const view = () => VIEWS[state.view] || null;   // null = temperature view
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
-  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
 };
 
-// ---- dates: 365 days ending yesterday (viewer's local date)
-const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const end = new Date(); end.setHours(12,0,0,0); end.setDate(end.getDate()-1);
-const start = new Date(end); start.setDate(start.getDate()-364);
-const DATES = []; for (let d = new Date(start); d <= end; d.setDate(d.getDate()+1)) DATES.push(ymd(d));
-const START = DATES[0], END = DATES[DATES.length-1];
-const fmtLong = s => new Date(s+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-const fmtDay = s => new Date(s+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
-function subtitle(){
-  const v = view();
-  $('range').textContent = fmtLong(START) + ' – ' + fmtLong(END) + ' · ' + (v ? v.desc : 'daily high, average and low');
-  $('chart').setAttribute('aria-label', v ? `Chart of ${v.desc}` : 'Line chart of daily temperatures');
+// ---- dates (all as 'YYYY-MM-DD' strings; arithmetic in UTC to avoid DST shifts)
+const DAY = 864e5, pad = n => String(n).padStart(2,'0');
+const D = s => Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10));
+const S = t => new Date(t).toISOString().slice(0,10);
+const addD = (s,k) => S(D(s) + k*DAY);
+const dow = s => new Date(D(s)).getUTCDay();
+const now = new Date();
+const TODAY = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const YEST = addD(TODAY, -1);
+const FINAL_BEFORE = addD(TODAY, -7);   // periods ending before this use settled reanalysis data
+const FIRST_YEAR = 1940;
+const loc = (s, o) => new Date(s+'T12:00').toLocaleDateString(undefined, o);
+const fmtLong = s => loc(s, {month:'short', day:'numeric', year:'numeric'});
+const fmtShort = s => loc(s, {month:'short', day:'numeric'});
+const fmtDay = s => loc(s, {weekday:'short', month:'short', day:'numeric', year:'numeric'});
+
+// ---- period sizes: each ends with the most recent *complete* period
+const SCALES = ['day','week','month','year'];
+const UNIT = {day:['day','days'], week:['week','weeks'], month:['month','months'], year:['year','years']};
+const ADJ = {day:'daily', week:'weekly', month:'monthly', year:'annual'};
+const lastDayOfMonth = (y,m) => S(Date.UTC(y, m+1, 1) - DAY);   // m is 0-based
+const END = {
+  day: YEST,
+  week: addD(YEST, -((dow(YEST)+1) % 7)),                         // weeks run Sunday–Saturday
+  month: (() => { const y=+YEST.slice(0,4), m=+YEST.slice(5,7)-1;
+                  return YEST === lastDayOfMonth(y,m) ? y*12+m : y*12+m-1; })(),   // month index
+  year: YEST.slice(5) === '12-31' ? +YEST.slice(0,4) : +YEST.slice(0,4) - 1
+};
+const CAP = {day:366, week:261, month:120, year:END.year - FIRST_YEAR + 1};
+function periodOf(sc, key){
+  if (sc === 'day') return {key, start:key, end:key};
+  if (sc === 'week') return {key, start:addD(key,-6), end:key};
+  if (sc === 'month') { const y=+key.slice(0,4), m=+key.slice(5,7)-1; return {key, start:key+'-01', end:lastDayOfMonth(y,m)}; }
+  return {key, start:key+'-01-01', end:key+'-12-31'};
+}
+function keyOf(sc, d){
+  if (sc === 'day') return d;
+  if (sc === 'week') return addD(d, 6 - dow(d));
+  if (sc === 'month') return d.slice(0,7);
+  return d.slice(0,4);
+}
+function nthKey(sc, back){   // key of the period `back` periods before the latest complete one
+  if (sc === 'day') return addD(END.day, -back);
+  if (sc === 'week') return addD(END.week, -7*back);
+  if (sc === 'month') { const i = END.month - back; return Math.floor(i/12) + '-' + pad(i%12 + 1); }
+  return String(END.year - back);
+}
+const periods = (sc, n) => Array.from({length:n}, (_,i) => periodOf(sc, nthKey(sc, n-1-i)));
+function label(sc, p, long){
+  if (sc === 'day') return long ? fmtDay(p.key) : fmtLong(p.key);
+  if (sc === 'week') return fmtShort(p.start) + ' – ' + fmtLong(p.end);
+  if (sc === 'month') return loc(p.start, {month: long ? 'long' : 'short', year:'numeric'});
+  return p.key;
+}
+
+// ---- measurements
+// Raw data is metric (°C, %, mm, km/h); the unit buttons choose imperial or metric.
+const imp = () => state.unit === 'F';
+const VIEWS = {
+  temp:   {k:'temp', name:'Temperature', units:['°F','°C']},
+  hum:    {k:'hum', name:'Humidity', units:null, unit:()=>'%', conv:v=>v, dec:()=>0},
+  precip: {k:'precip', name:'Precipitation', units:['in','mm'], unit:()=>imp()?' in':' mm', conv:v=>imp()? v/25.4 : v, dec:()=>imp()?2:1},
+  wind:   {k:'wind', name:'Wind', units:['mph','km/h'], unit:()=>imp()?' mph':' km/h', conv:v=>imp()? v/1.609344 : v, dec:()=>0}
+};
+const VK = Object.keys(VIEWS);
+const view = () => state.view === 'temp' ? null : VIEWS[state.view];   // null = temperature view
+function describe(){
+  const a = ADJ[state.period], d = state.period === 'day';
+  switch (state.view) {
+    case 'hum': return a + ' average relative humidity';
+    case 'precip': return a + ' total precipitation';
+    case 'wind': return a + ' peak wind gust (max sustained wind where gusts are unavailable)';
+    default: return d ? 'daily high, average and low' : a + ' highest, average and lowest temperatures';
+  }
 }
 
 // ---- state
@@ -174,76 +235,123 @@ const DEFAULTS = [
 let state = store.get('tc-state');
 if (!state || !Array.isArray(state.cities)) {
   state = {cities: DEFAULTS.map((c,i)=>({...c, id:c.lat.toFixed(3)+','+c.lon.toFixed(3), slot:i})),
-           types:{max:true, mean:true, min:true}, unit:'F', view:'temp'};
+           types:{max:true, mean:true, min:true}, unit:'F'};
 }
-if (!state.view) state.view = 'temp';
+if (!VIEWS[state.view]) state.view = 'temp';
+if (!SCALES.includes(state.period)) state.period = 'day';
+if (!state.n || typeof state.n !== 'object') state.n = {};
+if (!state.n.day) state.n.day = 365;
 const save = () => store.set('tc-state', state);
-// id -> {max,mean,min (°C), hum (%), precip (mm), wind (km/h), gust (true if wind value is a gust)}, aligned to DATES
-const data = {};
-const DATA_V = 2;   // bump when the cached data shape changes
-const loading = new Set();
+const curN = () => Math.min(state.n[state.period], CAP[state.period]);
 
-const conv = v => v == null ? null : (state.unit === 'F' ? v*9/5+32 : v);
-const fmtT = v => v == null ? '–' : Math.round(conv(v)) + '°';
+// ---- stored data
+// Per city, per period size: key -> [max, mean, min, hum, precip, wind, gust?1:0, fetchedOn]
+// (°C, %, mm, km/h). fetchedOn is 0 once a period is settled, else the date it was fetched,
+// so recent periods are fetched again on a later day. Older periods than each size's limit are dropped.
+const F = {max:0, mean:1, min:2, hum:3, precip:4, wind:5, gust:6, at:7};
+const AGG_V = 3;
+for (let i = localStorage.length - 1; i >= 0; i--) {   // drop the previous data format
+  try { const k = localStorage.key(i); if (k && k.startsWith('tc-data-')) store.del(k); } catch(e) {}
+}
+const cache = {};
+function getCache(c){
+  if (!cache[c.id]) {
+    const s = store.get('tc-agg-'+c.id);
+    cache[c.id] = s && s.v === AGG_V ? s : {v:AGG_V, day:{}, week:{}, month:{}, year:{}};
+  }
+  return cache[c.id];
+}
+function prune(ch){
+  for (const sc of ['day','week','month']) {
+    const oldest = nthKey(sc, CAP[sc]-1);
+    for (const k in ch[sc]) if (k < oldest) delete ch[sc][k];
+  }
+}
 
 // ---- fetch
-const DAILY = 'temperature_2m_max,temperature_2m_min,temperature_2m_mean';
-const DAILY_X = 'relative_humidity_2m_mean,precipitation_sum,wind_gusts_10m_max,wind_speed_10m_max';
+const DAILY = 'temperature_2m_max,temperature_2m_min,temperature_2m_mean,relative_humidity_2m_mean,precipitation_sum,wind_gusts_10m_max,wind_speed_10m_max';
 async function getJSON(url){ const r = await fetch(url); if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
-async function load(c, force){
-  const key = 'tc-data-'+c.id;
-  const cached = store.get(key);
-  if (!force && cached && cached.v === DATA_V && cached.end === END && cached.start === START) { data[c.id] = cached; return; }
-  loading.add(c.id); status();
-  try {
-    const base = `latitude=${c.lat}&longitude=${c.lon}&timezone=auto`;
-    const arcURL = d => `https://archive-api.open-meteo.com/v1/archive?${base}&daily=${d}&start_date=${START}&end_date=${END}`;
-    const recURL = d => `https://api.open-meteo.com/v1/forecast?${base}&daily=${d}&past_days=14&forecast_days=1`;
-    // Temperatures and the other measurements are separate requests, so a problem
-    // with one set never blanks the other.
-    const [arc, rec, arcX, recX] = await Promise.all([
-      getJSON(arcURL(DAILY)),
-      getJSON(recURL(DAILY)).catch(()=>null),
-      getJSON(arcURL(DAILY_X)).catch(()=>null),
-      getJSON(recURL(DAILY_X)).catch(()=>null)
-    ]);
-    const KEYS = ['max','mean','min','hum','precip','wind'];
-    const out = {v:DATA_V, start:START, end:END, gust:[]};
-    KEYS.forEach(k => out[k] = []);
-    const idx = {}; DATES.forEach((d,i)=>{ idx[d]=i; KEYS.forEach(k => out[k][i] = null); out.gust[i] = false; });
-    const fill = (src, onlyMissing) => {
-      if (!src || !src.daily) return;
-      const D = src.daily, col = n => D[n] || [];
-      src.daily.time.forEach((d,j)=>{
-        const i = idx[d]; if (i == null) return;
-        const g = col('wind_gusts_10m_max')[j], w = col('wind_speed_10m_max')[j];
-        const vals = {
-          max: col('temperature_2m_max')[j], mean: col('temperature_2m_mean')[j], min: col('temperature_2m_min')[j],
-          hum: col('relative_humidity_2m_mean')[j], precip: col('precipitation_sum')[j],
-          wind: g != null ? g : w   // peak gust if available, else max sustained wind
-        };
-        for (const k of KEYS) {
-          const v = vals[k];
-          if (v != null && (!onlyMissing || out[k][i] == null)) {
-            out[k][i] = v;
-            if (k === 'wind') out.gust[i] = g != null;
-          }
-        }
-      });
-    };
-    fill(arc, false); fill(arcX, false); fill(rec, true); fill(recX, true);
-    data[c.id] = out; store.set(key, out);
-  } catch(e) {
-    $('status').textContent = `Couldn't load ${c.name}: ${e.message}. Check your connection and tap Refresh.`;
-  } finally { loading.delete(c.id); status(); }
+const loading = new Map(), inflight = {}, failed = {};
+const r1 = v => v == null ? null : Math.round(v*10)/10;
+
+async function fetchDays(c, start, end){
+  const base = `latitude=${c.lat}&longitude=${c.lon}&daily=${DAILY}&timezone=auto`;
+  const recent = end >= addD(TODAY, -14);
+  const [arc, rec] = await Promise.all([
+    getJSON(`https://archive-api.open-meteo.com/v1/archive?${base}&start_date=${start}&end_date=${end}`),
+    recent ? getJSON(`https://api.open-meteo.com/v1/forecast?${base}&past_days=14&forecast_days=1`).catch(()=>null) : null
+  ]);
+  const byDate = {};
+  const take = (src, onlyMissing) => {
+    if (!src || !src.daily) return;
+    const col = n => src.daily[n] || [];
+    src.daily.time.forEach((d,j) => {
+      if (d < start || d > end) return;
+      const r = byDate[d] || (byDate[d] = {});
+      const g = col('wind_gusts_10m_max')[j], w = col('wind_speed_10m_max')[j];
+      const vals = {max:col('temperature_2m_max')[j], mean:col('temperature_2m_mean')[j], min:col('temperature_2m_min')[j],
+        hum:col('relative_humidity_2m_mean')[j], precip:col('precipitation_sum')[j], wind: g != null ? g : w};
+      for (const k in vals) if (vals[k] != null && (!onlyMissing || r[k] == null)) { r[k] = vals[k]; if (k === 'wind') r.gust = g != null; }
+    });
+  };
+  take(arc, false); take(rec, true);
+  const days = [];
+  for (let d = start; d <= end; d = addD(d,1)) days.push([d, byDate[d] || {}]);
+  return days;
+}
+// Turn a run of days into every period size's values, for periods the run fully covers.
+function aggregate(ch, days){
+  for (const sc of SCALES) {
+    const groups = new Map();
+    for (const [d, r] of days) { const k = keyOf(sc, d); (groups.get(k) || groups.set(k, []).get(k)).push(r); }
+    for (const [k, rs] of groups) {
+      const p = periodOf(sc, k);
+      if (rs.length !== (D(p.end) - D(p.start))/DAY + 1) continue;   // only part of this period was fetched
+      if (sc === 'year' && +k < FIRST_YEAR) continue;
+      const vals = f => rs.map(r => r[f]).filter(v => v != null);
+      const mx = vals('max'), mn = vals('min'), me = vals('mean'), hu = vals('hum'), pr = vals('precip');
+      let wind = null, gust = 0;
+      for (const r of rs) if (r.wind != null && (wind == null || r.wind > wind)) { wind = r.wind; gust = r.gust ? 1 : 0; }
+      const avg = a => a.length ? a.reduce((s,v)=>s+v,0)/a.length : null;
+      ch[sc][k] = [mx.length ? Math.max(...mx) : null, r1(avg(me)), mn.length ? Math.min(...mn) : null,
+                   r1(avg(hu)), pr.length ? Math.round(pr.reduce((s,v)=>s+v,0)*10)/10 : null, wind, gust,
+                   p.end < FINAL_BEFORE ? 0 : TODAY];
+    }
+  }
+}
+// Fetch only what the current range is missing (or what is still provisional from an earlier day).
+function ensure(c, force){
+  if (inflight[c.id]) return inflight[c.id];
+  const sc = state.period, P = periods(sc, curN()), ch = getCache(c);
+  const miss = force ? P : P.filter(p => { const e = ch[sc][p.key]; return !e || (e[F.at] && e[F.at] !== TODAY); });
+  if (!miss.length) return Promise.resolve();
+  const start = miss[0].start, end = miss[miss.length-1].end;
+  const sig = start + '|' + end;
+  if (!force && failed[c.id] === sig) return Promise.resolve();
+  loading.set(c.id, (D(end) - D(start)) / DAY > 800 ? `${c.name} (${start.slice(0,4)}–${end.slice(0,4)}, this can take a few seconds)` : c.name);
+  status();
+  return inflight[c.id] = (async () => {
+    try {
+      aggregate(ch, await fetchDays(c, start, end));
+      prune(ch);
+      delete failed[c.id];
+      if (!store.set('tc-agg-'+c.id, ch)) $('status').textContent = "Browser storage is full, so this data will be downloaded again next visit.";
+    } catch(e) {
+      failed[c.id] = sig;
+      $('status').textContent = `Couldn't load ${c.name}: ${e.message}. Check your connection and tap Refresh.`;
+    } finally {
+      loading.delete(c.id); delete inflight[c.id]; status(); render();
+      if (c.on && state.cities.includes(c)) ensure(c).then(render);   // the range may have changed meanwhile
+    }
+  })();
 }
 function status(){
-  if (loading.size) $('status').textContent = 'Loading ' + [...loading].map(id => state.cities.find(c=>c.id===id)?.name).filter(Boolean).join(', ') + '…';
+  if (loading.size) $('status').textContent = 'Loading ' + [...loading.values()].join(', ') + '…';
   else if ($('status').textContent.startsWith('Loading')) $('status').textContent = '';
 }
-async function loadSelected(force){
-  await Promise.all(state.cities.filter(c=>c.on).map(c=>load(c, force)));
+function loadSelected(force){
   render();
+  return Promise.all(state.cities.filter(c=>c.on).map(c=>ensure(c, force))).then(render);
 }
 
 // ---- city list
@@ -260,11 +368,12 @@ function renderCities(){
 $('cities').addEventListener('change', e => {
   const id = e.target.dataset.id; if (!id) return;
   const c = state.cities.find(x=>x.id===id); c.on = e.target.checked; save();
-  render(); if (c.on) load(c).then(render);
+  render(); if (c.on) ensure(c).then(render);
 });
 $('cities').addEventListener('click', e => {
   const id = e.target.dataset.rm; if (!id) return;
-  state.cities = state.cities.filter(c=>c.id!==id); save(); renderCities(); render();
+  state.cities = state.cities.filter(c=>c.id!==id); save(); store.del('tc-agg-'+id); delete cache[id];
+  renderCities(); render();
 });
 $('clear').addEventListener('click', () => { state.cities.forEach(c=>c.on=false); save(); renderCities(); render(); });
 
@@ -291,81 +400,131 @@ $('results').addEventListener('click', e => {
     const used = new Set(state.cities.map(c=>c.slot));
     let slot = 0; while (used.has(slot)) slot++;
     const c = {id, name:r.name, region:[r.admin1,r.country].filter(Boolean).join(', '), lat:r.latitude, lon:r.longitude, slot, on:true};
-    state.cities.push(c); save(); load(c).then(render);
+    state.cities.push(c); save(); ensure(c).then(render);
   }
   $('q').value=''; $('results').innerHTML=''; renderCities(); render();
 });
 
-// ---- toggles
-// High/Average/Low toggle within the temperature view. Humidity, Precipitation and Wind
-// each switch the chart to that measurement alone (they use different units and axes);
-// pressing High, Average or Low switches back to temperatures.
-const changed = () => { save(); syncButtons(); render(); };
-for (const t of TYPES) $('t-'+t.k).addEventListener('click', () => {
-  if (state.view !== 'temp') { state.view = 'temp'; state.types[t.k] = true; }
-  else state.types[t.k] = !state.types[t.k];
-  changed();
-});
-for (const k of VK) $('v-'+k).addEventListener('click', () => { state.view = state.view === k ? 'temp' : k; changed(); });
+// ---- measurement and unit buttons
+const changed = () => { save(); syncControls(); render(); };
+for (const t of TYPES) $('t-'+t.k).addEventListener('click', () => { state.types[t.k] = !state.types[t.k]; changed(); });
+for (const k of VK) $('v-'+k).addEventListener('click', () => { state.view = k; changed(); });
 for (const u of ['F','C']) $('u-'+u).addEventListener('click', () => { state.unit = u; changed(); });
-$('refresh').addEventListener('click', () => { $('status').textContent=''; loadSelected(true); });
-function syncButtons(){
-  for (const t of TYPES) $('t-'+t.k).setAttribute('aria-pressed', state.view==='temp' && !!state.types[t.k]);
-  for (const k of VK) $('v-'+k).setAttribute('aria-pressed', state.view===k);
-  for (const u of ['F','C']) {
-    $('u-'+u).setAttribute('aria-pressed', state.unit===u);
-    $('u-'+u).title = u==='F' ? '°F, inches, mph' : '°C, millimetres, km/h';
+$('refresh').addEventListener('click', () => { $('status').textContent=''; for (const k in failed) delete failed[k]; loadSelected(true); });
+
+// ---- range: "[n] [days|weeks|months|years] ending <date>"
+// Each period size remembers its own count. A size used for the first time starts with
+// enough periods to cover the range currently shown (rounded up).
+$('per').addEventListener('change', () => {
+  const to = $('per').value, from = state.period;
+  if (!state.n[to]) {
+    const first = periods(from, curN())[0].start;
+    let k = 1; while (k < CAP[to] && periodOf(to, nthKey(to, k-1)).start > first) k++;
+    state.n[to] = k;
   }
-  subtitle();
+  state.period = to; $('rnote').textContent = '';
+  changed(); loadSelected(false);
+});
+$('n').addEventListener('change', () => {
+  const sc = state.period, cap = CAP[sc];
+  let v = Math.round(+$('n').value);
+  $('rnote').textContent = '';
+  if (!(v >= 1)) v = 1;
+  if (v > cap) { v = cap; $('rnote').textContent = ` (limit is ${cap} ${UNIT[sc][1]}${sc==='year' ? ', back to ' + FIRST_YEAR : ''})`; }
+  state.n[sc] = v; changed(); loadSelected(false);
+});
+$('n').addEventListener('keydown', e => { if (e.key === 'Enter') $('n').blur(); });
+
+function syncControls(){
+  const temp = state.view === 'temp', V = VIEWS[state.view];
+  for (const k of VK) $('v-'+k).setAttribute('aria-pressed', state.view === k);
+  $('types').hidden = !temp;
+  for (const t of TYPES) $('t-'+t.k).setAttribute('aria-pressed', !!state.types[t.k]);
+  $('units').hidden = !V.units;
+  if (V.units) ['F','C'].forEach((u,i) => { $('u-'+u).textContent = V.units[i]; $('u-'+u).setAttribute('aria-pressed', state.unit === u); });
+  const n = curN(), P = periods(state.period, n);
+  if (document.activeElement !== $('n')) $('n').value = n;
+  $('n').max = CAP[state.period];
+  $('per').value = state.period;
+  for (const o of $('per').options) o.textContent = UNIT[o.value][n === 1 ? 0 : 1];
+  $('endd').textContent = fmtLong(P[P.length-1].end);
+  $('desc').textContent = describe();
+  $('chart').setAttribute('aria-label', 'Chart of ' + describe());
 }
 
 // ---- chart
 const svg = $('chart'), fig = $('fig'), tip = $('tip');
-let geo = null;
-// value conversion and formatting for the current view
+let geo = null, last = null;
+const conv = v => v == null ? null : (state.unit === 'F' ? v*9/5+32 : v);
 const cv = v => v == null ? null : (view() ? view().conv(v) : conv(v));
-function fmtV(c, k, i){
-  const v = data[c.id][k][i];
-  const V = view();
-  if (!V) return fmtT(v);
+const entry = (c, p) => (getCache(c)[state.period][p.key]) || null;
+const val = (c, p, k) => { const e = entry(c, p); return e ? e[F[k]] : null; };
+function fmtV(c, p, k){
+  const v = val(c, p, k), V = view();
   if (v == null) return '–';
+  if (!V) return Math.round(conv(v)) + '°';
   let s = V.conv(v).toFixed(V.dec()) + V.unit();
-  if (V.k === 'wind') s += data[c.id].gust[i] ? ' gust' : ' max';
+  if (V.k === 'wind') s += val(c, p, 'gust') ? ' gust' : ' max';
   return s;
 }
-function series(){
-  const out = [], V = view();
-  for (const c of state.cities) if (c.on && data[c.id]) {
-    if (V) out.push({c, t:V, v:data[c.id][V.k]});
-    else for (const t of TYPES) if (state.types[t.k]) out.push({c, t, v:data[c.id][t.k]});
+const cols = () => view() ? [view()] : TYPES.filter(t=>state.types[t.k]);
+function series(P){
+  const out = [];
+  for (const c of state.cities) if (c.on) {
+    const has = P.some(p => entry(c, p));
+    if (!has) continue;
+    for (const t of cols()) out.push({c, t, v: P.map(p => val(c, p, t.k))});
   }
   return out;
 }
-const cols = () => view() ? [view()] : TYPES.filter(t=>state.types[t.k]);
 function render(){
+  syncControls();
   const sel = state.cities.filter(c=>c.on);
   const V = view();
-  const anyType = V || TYPES.some(t=>state.types[t.k]);
+  const anyType = cols().length > 0;
   $('legend').innerHTML = sel.map(c=>`<span><i style="background:var(--s${c.slot})"></i>${esc(c.name)}</span>`).join('')
-    + (!V && sel.length && anyType ? TYPES.filter(t=>state.types[t.k]).map(t=>`<span><svg width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" style="stroke:var(--ink2)" stroke-width="2" stroke-linecap="round" stroke-dasharray="${t.dash}"/></svg>${t.name}</span>`).join('') : '');
+    + (!V && sel.length && anyType ? cols().map(t=>`<span><svg width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" style="stroke:var(--ink2)" stroke-width="2" stroke-linecap="round" stroke-dasharray="${t.dash}"/></svg>${t.name}</span>`).join('') : '');
+  const P = periods(state.period, curN());
+  const S = series(P);
   let m = '';
   if (!sel.length) m = 'Select one or more cities to chart.';
-  else if (!anyType) m = 'Turn on High, Average or Low above, or pick Humidity, Precipitation or Wind.';
-  else if (!series().length) m = loading.size ? 'Loading data…' : 'No data yet for the selected cities.';
-  else if (V && !series().some(s=>s.v.some(x=>x!=null))) m = loading.size ? 'Loading data…' : `No ${V.name.toLowerCase()} data available for the selected cities. Try Refresh data.`;
+  else if (!anyType) m = 'Turn on High, Average or Low above.';
+  else if (!S.length || !S.some(s => s.v.some(x => x != null))) m = loading.size ? 'Loading data…' : 'No data yet for the selected cities. Try Refresh data.';
   $('msg').textContent = m; $('msg').style.display = m ? 'grid' : 'none';
-  draw();
+  last = [P, m ? [] : S];
+  draw(...last);
   if ($('tblwrap').open) table();
 }
 function niceStep(range){
   const raw = range/5, p = 10**Math.floor(Math.log10(raw)), f = raw/p;
   return (f<1.5?1:f<3.5?2:f<7.5?5:10)*p;
 }
-function draw(){
+// Candidate x-axis labels with a priority; higher priorities are placed first, then
+// lower ones fill gaps where there is room.
+function ticks(sc, P){
+  const out = [];
+  const monthTick = (i, d) => {
+    const m = +d.slice(5,7) - 1;
+    out.push(m === 0 ? {i, text:d.slice(0,4), pri:4, bold:true} : {i, text:loc(d,{month:'short'}), pri: m%3 === 0 ? 2 : 1});
+  };
+  P.forEach((p, i) => {
+    if (sc === 'day') {
+      if (P.length <= 62) out.push({i, text:fmtShort(p.key), pri: p.key.endsWith('-01') ? 3 : dow(p.key) === 0 ? 2 : 1});
+      else if (p.key.endsWith('-01')) monthTick(i, p.key);
+    } else if (sc === 'week') {
+      if (i === 0 ? P.length <= 12 : p.end.slice(5,7) !== P[i-1].end.slice(5,7)) {
+        if (P.length <= 12) out.push({i, text:fmtShort(p.end), pri:1}); else monthTick(i, p.end);
+      }
+    } else if (sc === 'month') monthTick(i, p.start);
+    else { const y = +p.key; out.push({i, text:p.key, pri: y%10 === 0 ? 3 : y%5 === 0 ? 2 : 1, bold: y%10 === 0 && P.length > 12}); }
+  });
+  return out;
+}
+function draw(P, S){
   const W = svg.clientWidth, H = svg.clientHeight;
-  const S = series(); tip.style.display='none';
+  tip.style.display='none';
   if (!S.length || !W) { svg.innerHTML=''; geo=null; return; }
-  const V = view();
+  const V = view(), sc = state.period;
   const narrow = W < 520;
   const sel = [...new Set(S.map(s=>s.c))];
   const bars = V && V.k === 'precip';
@@ -379,44 +538,50 @@ function draw(){
   else if (V.k === 'hum') { lo = 0; hi = 100; step = 20; }
   else { lo = 0; step = niceStep(Math.max(hi, V.k==='precip' ? (imp()?0.5:10) : 10)); hi = Math.ceil(hi/step)*step; }
   if (hi <= lo) hi = lo + step;
-  const n = DATES.length;
-  const x = i => L + i*(W-L-R)/(n-1);
+  const n = P.length, dw = (W-L-R)/n;
+  const x = i => L + (i+0.5)*dw;
   const y = v => T + (hi - v)*(H-T-B)/(hi-lo);
   const sd = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   let g = '';
   for (let k = 0, v = lo; v <= hi + step/1000; k++, v = lo + k*step)
     g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)" stroke-width="1"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--ink2)">${v.toFixed(sd)}${V ? (V.k==='hum'?'%':'') : '°'}</text>`;
   if (V && V.k !== 'hum') g += `<text x="${L-6}" y="12" text-anchor="end" font-size="12" style="fill:var(--ink2)">${V.unit().trim()}</text>`;
-  if (!V && lo < (state.unit==='F'?32:0) && hi > (state.unit==='F'?32:0)) {
-    const fz = state.unit==='F'?32:0;
+  const fz = imp() ? 32 : 0;
+  if (!V && lo < fz && hi > fz)
     g += `<line x1="${L}" x2="${W-R}" y1="${y(fz)}" y2="${y(fz)}" style="stroke:var(--ink2)" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>`;
+  // x-axis labels, placed by priority so they never collide
+  const placed = [], gap = 54;
+  for (const t of ticks(sc, P).sort((a,b) => b.pri - a.pri || a.i - b.i)) {
+    const X = x(t.i);
+    if (placed.every(q => Math.abs(q.X - X) >= gap)) placed.push({...t, X});
   }
-  DATES.forEach((d,i) => {
-    if (d.slice(8) !== '01') return;
-    const mo = new Date(d+'T12:00');
-    const jan = mo.getMonth()===0;
-    if (narrow && mo.getMonth()%3 !== 0) return;
-    const lab = jan ? String(mo.getFullYear()) : mo.toLocaleDateString(undefined,{month:'short'});
-    g += `<line x1="${x(i)}" x2="${x(i)}" y1="${H-B}" y2="${H-B+5}" style="stroke:var(--ink2)"/><text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" style="fill:var(--ink2)${jan?';font-weight:600':''}">${lab}</text>`;
-  });
+  for (const t of placed)
+    g += `<line x1="${t.X}" x2="${t.X}" y1="${H-B}" y2="${H-B+5}" style="stroke:var(--ink2)"/><text x="${t.X}" y="${H-6}" text-anchor="middle" font-size="12" style="fill:var(--ink2)${t.bold?';font-weight:600':''}">${esc(t.text)}</text>`;
+  const dots = n <= 60;
   if (bars) {
-    // daily totals as thin bars, cities side by side within each day
-    const dw = (W-L-R)/(n-1), m = sel.length, bw = Math.max(dw/m - (dw/m > 2 ? 0.5 : 0), 0.6), base = y(0);
+    // period totals as bars, cities side by side within each period
+    const m = sel.length, slot = dw*(n <= 60 ? 0.8 : 1)/m, bw = Math.max(slot - (slot > 3 ? 1 : 0), 0.6), base = y(0);
     S.forEach((s, ci) => {
       let p = '';
-      s.v.forEach((v,i) => { if (!v) return; const top = y(cv(v)); p += `M${(x(i) - dw/2 + ci*dw/m).toFixed(2)} ${base.toFixed(1)}V${top.toFixed(1)}h${bw.toFixed(2)}V${base.toFixed(1)}Z`; });
+      s.v.forEach((v,i) => { if (!v) return; const top = y(cv(v)); p += `M${(x(i) - slot*m/2 + ci*slot).toFixed(2)} ${base.toFixed(1)}V${top.toFixed(1)}h${bw.toFixed(2)}V${base.toFixed(1)}Z`; });
       g += `<path class="s" d="${p}" style="fill:var(--s${s.c.slot})"/>`;
     });
   } else for (const s of S) {
-    let p = '', pen = false;
-    s.v.forEach((v,i) => { if (v == null) { pen=false; return; } p += (pen?'L':'M') + x(i).toFixed(1) + ' ' + y(cv(v)).toFixed(1); pen = true; });
+    let p = '', pen = false, pts = '';
+    s.v.forEach((v,i) => {
+      if (v == null) { pen=false; return; }
+      p += (pen?'L':'M') + x(i).toFixed(1) + ' ' + y(cv(v)).toFixed(1); pen = true;
+      if (dots) pts += `<circle cx="${x(i).toFixed(1)}" cy="${y(cv(v)).toFixed(1)}" r="2.6"/>`;
+    });
     g += `<path class="s" d="${p}" fill="none" style="stroke:var(--s${s.c.slot})" stroke-width="${s.t.k==='mean'?1.75:(V?1.5:2)}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${s.t.dash}"/>`;
+    if (pts) g += `<g style="fill:var(--s${s.c.slot})">${pts}</g>`;
   }
   if (endLabels) {
-    const first = V ? V.k : ['max','mean','min'].find(k=>state.types[k]);
+    const first = cols()[0].k;
     const labs = sel.map(c => {
-      const arr = data[c.id][first]; let i = n-1; while (i>0 && arr[i]==null) i--;
-      return arr[i] == null ? null : {c, y:y(cv(arr[i]))};
+      let i = n-1; while (i>0 && val(c, P[i], first)==null) i--;
+      const v = val(c, P[i], first);
+      return v == null ? null : {c, y:y(cv(v))};
     }).filter(Boolean).sort((a,b)=>a.y-b.y);
     for (let k=1;k<labs.length;k++) if (labs[k].y - labs[k-1].y < 15) labs[k].y = labs[k-1].y + 15;
     const over = labs.length ? labs[labs.length-1].y - (H-B) : 0;
@@ -425,23 +590,22 @@ function draw(){
   }
   g += `<line id="xh" y1="${T}" y2="${H-B}" style="stroke:var(--ink2)" stroke-width="1" visibility="hidden"/><g id="dots"></g><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" id="hit"/>`;
   svg.innerHTML = g;
-  geo = {x, y, L, R, W, n, S};
+  geo = {x, y, L, dw, n, S, P};
 }
 function hover(ev){
   if (!geo) return;
   const r = svg.getBoundingClientRect();
-  const px = ev.clientX - r.left;
-  const i = Math.max(0, Math.min(geo.n-1, Math.round((px - geo.L)/(geo.W-geo.L-geo.R)*(geo.n-1))));
+  const i = Math.max(0, Math.min(geo.n-1, Math.floor((ev.clientX - r.left - geo.L)/geo.dw)));
   const xh = $('xh'); if (!xh) return;
-  const X = geo.x(i);
+  const X = geo.x(i), p = geo.P[i];
   xh.setAttribute('x1',X); xh.setAttribute('x2',X); xh.setAttribute('visibility','visible');
   let dots = '';
   for (const s of geo.S) if (s.v[i]!=null) dots += `<circle cx="${X}" cy="${geo.y(cv(s.v[i]))}" r="4" style="fill:var(--s${s.c.slot});stroke:var(--panel)" stroke-width="2"/>`;
   $('dots').innerHTML = dots;
   const sel = [...new Set(geo.S.map(s=>s.c))];
   const on = cols();
-  tip.innerHTML = `<b>${esc(fmtDay(DATES[i]))}</b><table><tr><td></td>${on.map(t=>`<td class="n" style="color:var(--ink2)">${t.name}</td>`).join('')}</tr>`
-    + sel.map(c=>`<tr><td><span style="color:var(--s${c.slot})">●</span> ${esc(c.name)}</td>${on.map(t=>`<td class="n">${fmtV(c, t.k, i)}</td>`).join('')}</tr>`).join('') + '</table>';
+  tip.innerHTML = `<b>${esc(label(state.period, p, true))}</b><table><tr><td></td>${on.map(t=>`<td class="n" style="color:var(--ink2)">${t.name}</td>`).join('')}</tr>`
+    + sel.map(c=>`<tr><td><span style="color:var(--s${c.slot})">●</span> ${esc(c.name)}</td>${on.map(t=>`<td class="n">${fmtV(c, p, t.k)}</td>`).join('')}</tr>`).join('') + '</table>';
   tip.style.display = 'block';
   const tw = tip.offsetWidth, fw = fig.clientWidth;
   let left = X + 14; if (left + tw > fw) left = X - tw - 14; if (left < 0) left = 0;
@@ -451,22 +615,23 @@ function leave(){ tip.style.display='none'; const xh=$('xh'); if (xh) xh.setAttr
 svg.addEventListener('pointermove', hover);
 svg.addEventListener('pointerdown', hover);
 svg.addEventListener('pointerleave', leave);
-const ro = new ResizeObserver(() => draw()); ro.observe(svg);
+const ro = new ResizeObserver(() => { if (last) draw(...last); }); ro.observe(svg);
 
 // ---- table view
 function table(){
-  const sel = state.cities.filter(c=>c.on && data[c.id]);
-  const on = cols();
+  const sel = state.cities.filter(c=>c.on);
+  const on = cols(), P = periods(state.period, curN());
   if (!sel.length || !on.length) { $('tbl').innerHTML = '<p class="note">Nothing selected.</p>'; return; }
-  let h = '<table class="data"><thead><tr><th>Date</th>' + sel.map(c=>on.map(t=>`<th>${esc(c.name)} ${t.name.toLowerCase()}</th>`).join('')).join('') + '</tr></thead><tbody>';
-  for (let i = DATES.length-1; i >= 0; i--)
-    h += `<tr><td>${esc(fmtLong(DATES[i]))}</td>` + sel.map(c=>on.map(t=>`<td>${fmtV(c, t.k, i)}</td>`).join('')).join('') + '</tr>';
+  let h = '<table class="data"><thead><tr><th>' + (state.period === 'day' ? 'Date' : UNIT[state.period][0][0].toUpperCase() + UNIT[state.period][0].slice(1)) + '</th>'
+    + sel.map(c=>on.map(t=>`<th>${esc(c.name)} ${t.name.toLowerCase()}</th>`).join('')).join('') + '</tr></thead><tbody>';
+  for (let i = P.length-1; i >= 0; i--)
+    h += `<tr><td>${esc(label(state.period, P[i], false))}</td>` + sel.map(c=>on.map(t=>`<td>${fmtV(c, P[i], t.k)}</td>`).join('')).join('') + '</tr>';
   $('tbl').innerHTML = h + '</tbody></table>';
 }
 $('tblwrap').addEventListener('toggle', () => { if ($('tblwrap').open) table(); });
 
 // ---- start
-syncButtons(); renderCities(); render(); loadSelected(false);
+renderCities(); loadSelected(false);
 }
 </script>
 </body>
